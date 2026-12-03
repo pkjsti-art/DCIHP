@@ -657,16 +657,6 @@ if menu == "Pengelolaan Data IHP":
                 if nbj_val not in nama_to_kode_item_map:
                   nama_to_kode_item_map[nbj_val] = kbj_val
 
-          df_heatset = pd.DataFrame(columns=df_ihp.columns)
-          if "Kode Barang Jadi" in df_ihp.columns:
-            mask_heatset = (
-                df_ihp["Kode Barang Jadi"]
-                .astype(str)
-                .str.contains("TWP.050.8", case=False, na=False)
-            )
-            df_heatset = df_ihp[mask_heatset].copy()
-            df_ihp = df_ihp[~mask_heatset].copy()
-
           def process_ihp_calculations(target_df):
             target_df = target_df.copy()
             if "Target Qty" in target_df.columns:
@@ -757,7 +747,6 @@ if menu == "Pengelolaan Data IHP":
             return target_df
 
           df_ihp = process_ihp_calculations(df_ihp)
-          df_heatset = process_ihp_calculations(df_heatset)
 
           no_col_ihp = find_col_ci(df_ihp, ["No", "No."])
           kode_group_col = find_col_ci(
@@ -765,6 +754,18 @@ if menu == "Pengelolaan Data IHP":
           )
           if no_col_ihp and kode_group_col and not df_ihp.empty:
             df_ihp[no_col_ihp] = pd.factorize(df_ihp[kode_group_col])[0] + 1
+
+          if "Kode Barang Jadi" in df_ihp.columns:
+            mask_heatset = (
+                df_ihp["Kode Barang Jadi"]
+                .astype(str)
+                .str.contains("TWP.050.8", case=False, na=False)
+            )
+            df_heatset = df_ihp[mask_heatset].copy()
+            df_ihp_non_heatset = df_ihp[~mask_heatset].copy()
+          else:
+            df_heatset = pd.DataFrame(columns=df_ihp.columns)
+            df_ihp_non_heatset = df_ihp.copy()
 
           no_col_hs = find_col_ci(df_heatset, ["No", "No."])
           kode_group_col_hs = find_col_ci(
@@ -785,19 +786,19 @@ if menu == "Pengelolaan Data IHP":
 
           kode_col_ihp = None
           for col in ["Kode", "Kode Item", "Kode Pemakaian", "No Bukti"]:
-            if col in df_ihp.columns:
+            if col in df_ihp_non_heatset.columns:
               kode_col_ihp = col
               break
-          if not kode_col_ihp and len(df_ihp.columns) > 0:
-            kode_col_ihp = df_ihp.columns[0]
+          if not kode_col_ihp and len(df_ihp_non_heatset.columns) > 0:
+            kode_col_ihp = df_ihp_non_heatset.columns[0]
 
           item_col_ihp = None
           for col in ["Nama Item", "Item", "Benang", "Nama Benang"]:
-            if col in df_ihp.columns:
+            if col in df_ihp_non_heatset.columns:
               item_col_ihp = col
               break
           if not item_col_ihp:
-            item_col_ihp = df_ihp.columns[0]
+            item_col_ihp = df_ihp_non_heatset.columns[0]
 
           memphis_benangs = df_memphis[memphis_benang_col].unique()
           final_rows = []
@@ -812,9 +813,9 @@ if menu == "Pengelolaan Data IHP":
 
             ihp_target_name = mapping_memphis_to_ihp.get(b_name, b_name)
 
-            sub_ihp = df_ihp[
-                (df_ihp[item_col_ihp] == ihp_target_name)
-                | (df_ihp["Nama Benang Standar"] == b_name)
+            sub_ihp = df_ihp_non_heatset[
+                (df_ihp_non_heatset[item_col_ihp] == ihp_target_name)
+                | (df_ihp_non_heatset["Nama Benang Standar"] == b_name)
             ]
             total_qty_ihp = sub_ihp["Qty BB Standar (GR)"].sum()
 
@@ -1127,10 +1128,23 @@ if menu == "Pengelolaan Data IHP":
               col_nama_produk = find_col_ci(
                   df_mb, ["Nama Produk", "Nama Barang Jadi"]
               )
+              tx_group = None
               if col_nama_produk:
+                is_new_produk = (
+                    df_mb[col_nama_produk].astype(str).str.strip() != ""
+                )
+                tx_group = is_new_produk.cumsum()
+                df_mb[col_nama_produk] = (
+                    df_mb[col_nama_produk]
+                    .replace(r"^\s*$", pd.NA, regex=True)
+                    .ffill()
+                    .fillna("")
+                )
                 mask_mb_filter = mask_mb_filter | df_mb[col_nama_produk].astype(
                     str
-                ).str.contains(r"HTC|BDP", case=False, na=False)
+                ).str.contains(
+                    r"BDP|DYEING|LAB|RnD|HTC", case=False, na=False
+                )
 
               ket_cols = [
                   c for c in df_mb.columns if "keterangan" in str(c).lower()
@@ -1138,15 +1152,18 @@ if menu == "Pengelolaan Data IHP":
               for kc in ket_cols:
                 mask_mb_filter = mask_mb_filter | df_mb[kc].astype(
                     str
-                ).str.contains(r"GU|GULUNG ULANG", case=False, na=False)
+                ).str.contains(
+                    r"GU|GULUNG ULANG|REPROCESS|HTC|CTH", case=False, na=False
+                )
 
-              col_mb_kbj = find_col_ci(
-                  df_mb, ["Kode Barang Jadi", "Kode Produk"]
-              )
-              if col_mb_kbj:
-                mask_mb_filter = mask_mb_filter | df_mb[col_mb_kbj].astype(
-                    str
-                ).str.contains(r"TWP\.100|TWP\.999", case=False, na=False)
+              if tx_group is not None:
+                has_group = tx_group > 0
+                if has_group.any():
+                  mask_mb_filter.loc[has_group] = (
+                      mask_mb_filter.loc[has_group]
+                      .groupby(tx_group.loc[has_group])
+                      .transform("any")
+                  )
 
               df_mb_filtered = df_mb[mask_mb_filter].copy()
 
