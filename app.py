@@ -1055,9 +1055,7 @@ if menu == "Pengelolaan Data IHP":
             else:
               df_mb_raw = pd.read_excel(uploaded_mb, header=None, dtype=str)
 
-            if len(df_mb_raw) > 8:
-              df_mb_raw = df_mb_raw.iloc[4:-4].copy()
-            elif len(df_mb_raw) > 4:
+            if len(df_mb_raw) > 4:
               df_mb_raw = df_mb_raw.iloc[4:].copy()
 
             for col in df_mb_raw.columns:
