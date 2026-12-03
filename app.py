@@ -1036,6 +1036,7 @@ if menu == "Pengelolaan Data IHP":
             )
 
           df_mb = None
+          df_mb_gu = None
           mask_mb_filter = None
           df_laporan_gu_mb = pd.DataFrame(
               columns=[
@@ -1166,6 +1167,7 @@ if menu == "Pengelolaan Data IHP":
                   )
 
               df_mb_filtered = df_mb[mask_mb_filter].copy()
+              df_mb_gu = df_mb_filtered.copy()
 
               mb_ki = find_col_ci(df_mb_filtered, ["Kode Item"])
               mb_ni = find_col_ci(df_mb_filtered, ["Nama Item", "Item"])
@@ -1236,6 +1238,11 @@ if menu == "Pengelolaan Data IHP":
               if df_mb is not None
               else None
           )
+          df_mb_gu_exp = (
+              convert_numeric_columns_for_export(df_mb_gu)
+              if df_mb_gu is not None
+              else None
+          )
 
           output = io.BytesIO()
           with pd.ExcelWriter(output, engine="openpyxl") as writer:
@@ -1271,6 +1278,10 @@ if menu == "Pengelolaan Data IHP":
 
             if df_mb_exp is not None:
               df_mb_exp.to_excel(writer, sheet_name="Master MB", index=False)
+            if df_mb_gu_exp is not None:
+              df_mb_gu_exp.to_excel(
+                  writer, sheet_name="Master MB GU", index=False
+              )
 
             standard_sheets = [
                 ("Hasil Olah Data", final_report_exp, True),
@@ -1284,6 +1295,8 @@ if menu == "Pengelolaan Data IHP":
             ]
             if df_mb_exp is not None:
               standard_sheets.append(("Master MB", df_mb_exp, True))
+            if df_mb_gu_exp is not None:
+              standard_sheets.append(("Master MB GU", df_mb_gu_exp, True))
 
             for s_name, s_df, add_tot in standard_sheets:
               style_standard_sheet(
@@ -1291,16 +1304,6 @@ if menu == "Pengelolaan Data IHP":
                   s_df,
                   add_total_row=add_tot,
               )
-
-            if (
-                df_mb_exp is not None
-                and mask_mb_filter is not None
-                and len(df_mb_exp) > 0
-            ):
-              ws_mb = workbook["Master MB"]
-              for i, is_match in enumerate(mask_mb_filter):
-                if not is_match:
-                  ws_mb.row_dimensions[i + 2].hidden = True
 
             ws_hasil = workbook["Hasil Olah Data"]
             col_idx_nama_benang = None
